@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Environment & Secrets
+.env
+*.local
+uploads/
+data/generated/
+
+# IDE / OS
+.vscode/
+.DS_Store
+Thumbs.db
