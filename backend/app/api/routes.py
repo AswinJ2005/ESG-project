@@ -141,6 +141,7 @@ def create_workspace(payload: WorkspaceCreate, db: Session = Depends(get_db)) ->
 @router.post("/workspaces/{workspace_id}/upload")
 async def upload_file(
     workspace_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     evidence_tier: str = Form("primary"),
     is_questionnaire: bool = Form(False),
@@ -184,7 +185,7 @@ async def upload_file(
         db.add(wf)
         db.commit()
         db.refresh(wf)
-        await execute_workflow(db, wf.id, resume_from_checkpoint=False)
+        background_tasks.add_task(_run_workflow_bg, wf.id, False)
         return {"kind": "questionnaire", "filename": filename, "questions_imported": len(parsed_qs), "workflow_id": wf.id}
 
     dest_dir = Path(settings.UPLOAD_DIR) / workspace_id
@@ -212,7 +213,7 @@ async def upload_file(
     db.commit()
     db.refresh(src)
 
-    # Immediately extract & index and execute the 12-agent pipeline so Overview, Math, Agent Traces & Report populate automatically
+    # Keep extraction synchronous so the uploaded source is ready for chat; run the longer agent pipeline after responding.
     stats = extract_and_index_source_now(db, ws, src)
     wf = Workflow(
         workspace_id=workspace_id,
@@ -223,7 +224,7 @@ async def upload_file(
     db.add(wf)
     db.commit()
     db.refresh(wf)
-    await execute_workflow(db, wf.id, resume_from_checkpoint=False)
+    background_tasks.add_task(_run_workflow_bg, wf.id, False)
     return {
         "kind": "document",
         "source_id": src.id,

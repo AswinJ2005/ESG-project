@@ -38,6 +38,7 @@ def test_full_fastapi_http_endpoints(tmp_path, monkeypatch):
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    monkeypatch.setattr("app.api.routes.SessionLocal", TestingSession)
     monkeypatch.setattr("app.config.settings.UPLOAD_DIR", str(tmp_path))
 
     try:
