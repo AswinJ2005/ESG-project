@@ -145,6 +145,37 @@ export interface BenchmarkResult {
   elapsed_seconds: number;
 }
 
+export interface BenchmarkJob {
+  workflow_id: string;
+  status: string;
+  error_message: string | null;
+  result: BenchmarkResult | null;
+}
+
+interface WorkflowStatus {
+  workflow_id: string;
+  status: string;
+  current_step: number;
+  error_message: string | null;
+}
+
+const delay = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+async function waitForWorkflow(wid: string, workflowId: string): Promise<void> {
+  const deadline = Date.now() + 10 * 60 * 1000;
+  while (Date.now() < deadline) {
+    const workflow = await req<WorkflowStatus>(
+      `/api/workspaces/${wid}/workflows/${workflowId}/status`
+    );
+    if (workflow.status === "completed") return;
+    if (workflow.status === "failed") {
+      throw new Error(workflow.error_message || "The workflow failed.");
+    }
+    await delay(1500);
+  }
+  throw new Error("The workflow is taking longer than expected. Refresh to check its status.");
+}
+
 export interface ChatCitation {
   ref: string;
   source: string;
@@ -270,6 +301,7 @@ export const api = {
     }),
   resumeWorkflow: (wfId: string) =>
     req<{ workflow_id: string; status: string; checkpoint_step: number }>(`/api/workflows/${wfId}/resume`, { method: "POST" }),
+  waitForWorkflow,
   getReport: (wid: string) => req<{ workspace_id: string; report_markdown: string }>(`/api/workspaces/${wid}/report`),
   getChatHistory: (wid: string) => req<ChatMessageItem[]>(`/api/workspaces/${wid}/chat`),
   sendChatMessage: (wid: string, message: string) =>
@@ -283,8 +315,23 @@ export const api = {
   deleteSource: (wid: string, sid: string) => req<{ status: string }>(`/api/workspaces/${wid}/sources/${sid}`, { method: "DELETE" }),
   resetWorkspace: (wid: string) => req<{ status: string }>(`/api/workspaces/${wid}/reset`, { method: "POST" }),
   deleteWorkspace: (wid: string) => req<{ status: string }>(`/api/workspaces/${wid}`, { method: "DELETE" }),
-  reindexWorkspace: (wid: string) => req<{ reindexed_sources: number; workflow_id: string }>(`/api/workspaces/${wid}/reindex`, { method: "POST" }),
+  reindexWorkspace: (wid: string) => req<{ workflow_id: string; status: string }>(`/api/workspaces/${wid}/reindex`, { method: "POST" }),
   loadStandardQuestions: (wid: string) => req<{ questions_added: number; workflow_id: string }>(`/api/workspaces/${wid}/load-standard-questions`, { method: "POST" }),
   runSandboxBenchmark: (questionCount = 300) =>
-    req<BenchmarkResult>(`/api/benchmark/sandbox?question_count=${questionCount}`, { method: "POST" }),
+    req<{ workspace_id: string; workflow_id: string; status: string }>(`/api/benchmark/sandbox?question_count=${questionCount}`, { method: "POST" }),
+  waitForSandboxBenchmark: async (workflowId: string): Promise<BenchmarkResult> => {
+    const deadline = Date.now() + 10 * 60 * 1000;
+    while (Date.now() < deadline) {
+      const job = await req<BenchmarkJob>(`/api/benchmark/sandbox/${workflowId}`);
+      if (job.status === "completed") {
+        if (!job.result) throw new Error("Benchmark completed without returning its results.");
+        return job.result;
+      }
+      if (job.status === "failed") {
+        throw new Error(job.error_message || "The sandbox benchmark failed.");
+      }
+      await delay(1500);
+    }
+    throw new Error("The benchmark is taking longer than expected. Refresh to check its status.");
+  },
 };

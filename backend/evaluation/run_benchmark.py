@@ -29,6 +29,7 @@ async def run_ground_truth_benchmark(
     workspace_id: str | None = None,
     question_count: int = 300,
     bundle_dir: Path | None = None,
+    workflow_id: str | None = None,
 ) -> dict[str, Any]:
     """
     Execute an end-to-end 12-agent benchmark on the multi-format ESG dataset
@@ -88,15 +89,24 @@ async def run_ground_truth_benchmark(
             )
         db.commit()
 
-    wf = Workflow(
-        workspace_id=workspace_id,
-        objective=f"Benchmark evaluation on {question_count} ESG questions and multi-format primary documents.",
-        status="queued",
-        checkpoint_state={"enable_web_research": False, "target_urls": []},
-    )
-    db.add(wf)
-    db.commit()
-    db.refresh(wf)
+    if workflow_id:
+        wf = (
+            db.query(Workflow)
+            .filter(Workflow.id == workflow_id, Workflow.workspace_id == workspace_id)
+            .first()
+        )
+        if not wf:
+            raise ValueError(f"Benchmark workflow {workflow_id} not found")
+    else:
+        wf = Workflow(
+            workspace_id=workspace_id,
+            objective=f"Benchmark evaluation on {question_count} ESG questions and multi-format primary documents.",
+            status="queued",
+            checkpoint_state={"enable_web_research": False, "target_urls": []},
+        )
+        db.add(wf)
+        db.commit()
+        db.refresh(wf)
 
     wf = await execute_workflow(db, wf.id, resume_from_checkpoint=False)
 
@@ -151,7 +161,7 @@ async def run_ground_truth_benchmark(
     validation_pass_rate = round((sum(1 for c in checks if c) / len(checks)) * 100.0, 2)
 
     elapsed_sec = round(time.perf_counter() - t0, 2)
-    return {
+    result = {
         "workspace_id": workspace_id,
         "workflow_id": wf.id,
         "question_count": len(q_items),
@@ -163,6 +173,9 @@ async def run_ground_truth_benchmark(
         "validation_pass_rate_pct": validation_pass_rate,
         "elapsed_seconds": elapsed_sec,
     }
+    wf.checkpoint_state = {**(wf.checkpoint_state or {}), "benchmark_result": result}
+    db.commit()
+    return result
 
 
 if __name__ == "__main__":

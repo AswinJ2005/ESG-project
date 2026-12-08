@@ -1,3 +1,4 @@
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -62,7 +63,8 @@ async def run_planner_agent(db: Session, workspace_id: str, state: dict[str, Any
         "7. Generate assurance-ready ESG report with full audit lineage",
     ]
     if gemini_client.is_configured():
-        res = gemini_client.generate_json(
+        res = await asyncio.to_thread(
+            gemini_client.generate_json,
             system_prompt="You are an ESG Sustainability Planning Agent. Output JSON with keys: plan_steps (list of strings), priority_frameworks (list), risk_focus (string).",
             user_prompt=f"Company: {ws.company_name}, Sector: {ws.industry_sector}, Period: {ws.reporting_period}, Sources: {src_count}, Questions: {q_count}, Objective: {objective}",
         )
@@ -180,7 +182,7 @@ async def run_document_extraction_agent(db: Session, workspace_id: str, state: d
         fp = Path(src.file_path)
         if not fp.exists():
             continue
-        parsed = parse_any_document(fp)
+        parsed = await asyncio.to_thread(parse_any_document, fp)
         src.source_kind = parsed.source_kind
         src.content_hash = parsed.content_hash
         src.extraction_metadata = parsed.extraction_metadata
@@ -250,7 +252,15 @@ async def run_rag_agent(db: Session, workspace_id: str, state: dict[str, Any]) -
         EvidenceChunk.is_duplicate == False,  # noqa: E712
         EvidenceChunk.evidence_tier == "primary",
     ).count()
-    sample_hits = hybrid_search(db, workspace_id, "Scope 1 Scope 2 electricity emissions water safety", top_k=5)
+    sample_query = "Scope 1 Scope 2 electricity emissions water safety"
+    sample_vector = await asyncio.to_thread(gemini_client.embed_texts, [sample_query])
+    sample_hits = hybrid_search(
+        db,
+        workspace_id,
+        sample_query,
+        top_k=5,
+        query_embedding=sample_vector[0],
+    )
     return {
         "output": {
             "total_chunks": total_chunks,
@@ -368,10 +378,17 @@ async def run_esg_mapping_agent(db: Session, workspace_id: str, state: dict[str,
     mapped = 0
     missing = 0
 
+    question_vectors = await asyncio.to_thread(
+        gemini_client.embed_texts,
+        [q.prompt for q in questions],
+    ) if questions else []
+    if len(question_vectors) != len(questions):
+        raise RuntimeError("Embedding service returned an unexpected number of questionnaire vectors.")
+
     # Retrieve hybrid evidence for every question; batch-call Gemini if configured for nuanced semantic synthesis
     batch_for_llm: list[dict[str, Any]] = []
-    for q in questions:
-        evidences = hybrid_search(db, workspace_id, q.prompt, top_k=3)
+    for q, query_vector in zip(questions, question_vectors):
+        evidences = hybrid_search(db, workspace_id, q.prompt, top_k=3, query_embedding=query_vector)
         ans, conf, cites, method_used = _match_deterministic_metric_or_calc(q.prompt, calcs, metrics, evidences)
 
         if ans is not None and (not gemini_client.is_configured() or conf >= 0.85):
@@ -418,7 +435,8 @@ async def run_esg_mapping_agent(db: Session, workspace_id: str, state: dict[str,
         for i in range(0, len(batch_for_llm), 15):
             chunk_items = batch_for_llm[i : i + 15]
             try:
-                res = gemini_client.generate_json(
+                res = await asyncio.to_thread(
+                    gemini_client.generate_json,
                     system_prompt=(
                         "You are an ESG Questionnaire Mapping Agent. Answer each question ONLY from the provided "
                         "evidences and deterministic_hint. Never fabricate numbers or citations. If evidence is absent, "

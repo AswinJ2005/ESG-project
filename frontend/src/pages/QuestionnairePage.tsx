@@ -15,6 +15,7 @@ export default function QuestionnairePage({ workspaceId, onRefresh }: Props) {
   const [status, setStatus] = useState("ALL");
   const [selected, setSelected] = useState<QuestionItem | null>(null);
   const [loadingStd, setLoadingStd] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = async () => {
     const res = await api.listQuestionnaire(workspaceId, { framework, status, search, limit: 200 });
@@ -25,10 +26,14 @@ export default function QuestionnairePage({ workspaceId, onRefresh }: Props) {
 
   const handleLoadStandard = async () => {
     setLoadingStd(true);
+    setActionError(null);
     try {
-      await api.loadStandardQuestions(workspaceId);
+      const job = await api.loadStandardQuestions(workspaceId);
+      await api.waitForWorkflow(workspaceId, job.workflow_id);
       await load();
       await onRefresh();
+    } catch (error) {
+      setActionError(String(error));
     } finally {
       setLoadingStd(false);
     }
@@ -119,6 +124,7 @@ export default function QuestionnairePage({ workspaceId, onRefresh }: Props) {
             >
               {loadingStd ? "Mapping Questions..." : "Auto-Fill Standard ESG Checklist (BRSR / GRI / IFRS S2)"}
             </button>
+            {actionError && <p role="alert" className="text-xs text-rose-300">{actionError}</p>}
           </div>
         ) : (
         <div className="overflow-x-auto max-h-[600px]">

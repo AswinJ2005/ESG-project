@@ -58,6 +58,7 @@ export default function App() {
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
   const [sandboxBench, setSandboxBench] = useState<BenchmarkResult | null>(null);
   const [busyBench, setBusyBench] = useState(false);
+  const [benchmarkError, setBenchmarkError] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSeq, setUploadSeq] = useState(0);
@@ -156,9 +157,14 @@ export default function App() {
 
   const handleSandboxBenchmark = async () => {
     setBusyBench(true);
+    setBenchmarkError(null);
+    setSandboxBench(null);
     try {
-      const res = await api.runSandboxBenchmark(300);
-      setSandboxBench(res);
+      const job = await api.runSandboxBenchmark(300);
+      const result = await api.waitForSandboxBenchmark(job.workflow_id);
+      setSandboxBench(result);
+    } catch (error) {
+      setBenchmarkError(String(error));
     } finally {
       setBusyBench(false);
     }
@@ -394,6 +400,7 @@ export default function App() {
                       <span>Validation Pass: <strong>{sandboxBench.validation_pass_rate_pct}%</strong></span>
                     </div>
                   )}
+                  {benchmarkError && <p role="alert" className="text-xs text-rose-300">{benchmarkError}</p>}
 
                   {agentSubTab === "agents" ? (
                     <AgentsPage workspaceId={activeWs.id} agents={agents} workflows={workflows} onRefresh={handleRefresh} />

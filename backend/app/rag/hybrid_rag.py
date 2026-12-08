@@ -206,12 +206,13 @@ def hybrid_search(
     facility: str | None = None,
     evidence_tier: str | None = None,
     exclude_duplicates: bool = True,
+    query_embedding: list[float] | None = None,
 ) -> list[RankedEvidence]:
     """
     Hybrid semantic + keyword retrieval using Reciprocal Rank Fusion (RRF),
     with metadata filters and primary-evidence prioritization.
     """
-    q_vec = gemini_client.embed_texts([query])[0]
+    q_vec = query_embedding if query_embedding is not None else gemini_client.embed_texts([query])[0]
     is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
 
     if is_pg:

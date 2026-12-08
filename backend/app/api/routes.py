@@ -3,6 +3,7 @@ import csv
 import gc
 import io
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,7 @@ from evaluation.ground_truth_dataset import create_sample_esg_bundle
 from evaluation.run_benchmark import run_ground_truth_benchmark
 
 router = APIRouter(prefix="/api")
+logger = logging.getLogger(__name__)
 
 
 class WorkspaceCreate(BaseModel):
@@ -592,7 +594,53 @@ def get_agent_registry() -> list[dict[str, Any]]:
 
 async def _run_workflow_bg(workflow_id: str, resume: bool) -> None:
     with SessionLocal() as db:
-        await execute_workflow(db, workflow_id, resume_from_checkpoint=resume)
+        try:
+            await execute_workflow(db, workflow_id, resume_from_checkpoint=resume)
+        except Exception as exc:
+            db.rollback()
+            wf = db.query(Workflow).filter(Workflow.id == workflow_id).first()
+            if wf:
+                wf.status = "failed"
+                wf.error_message = str(exc)
+                db.commit()
+            logger.exception("Workflow %s failed outside the orchestrator", workflow_id)
+
+
+def _reindex_workspace_sources(workspace_id: str, workflow_id: str) -> None:
+    with SessionLocal() as db:
+        wf = db.query(Workflow).filter(Workflow.id == workflow_id).first()
+        ws = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+        if not ws or not wf:
+            raise ValueError(f"Workspace or workflow not found for reindex job {workflow_id}")
+
+        wf.status = "running"
+        db.commit()
+        sources = (
+            db.query(Source)
+            .filter(Source.workspace_id == workspace_id, Source.file_path.isnot(None))
+            .all()
+        )
+        for src in sources:
+            db.query(EvidenceChunk).filter(EvidenceChunk.source_id == src.id).delete()
+            db.query(ExtractedMetric).filter(ExtractedMetric.source_id == src.id).delete()
+            src.status = "uploaded"
+            db.commit()
+            extract_and_index_source_now(db, ws, src)
+
+
+async def _reindex_workspace_bg(workspace_id: str, workflow_id: str) -> None:
+    try:
+        await asyncio.to_thread(_reindex_workspace_sources, workspace_id, workflow_id)
+        await _run_workflow_bg(workflow_id, False)
+    except Exception as exc:
+        with SessionLocal() as db:
+            db.rollback()
+            wf = db.query(Workflow).filter(Workflow.id == workflow_id).first()
+            if wf:
+                wf.status = "failed"
+                wf.error_message = f"Reindex failed: {exc}"
+                db.commit()
+        logger.exception("Reindex workflow %s failed", workflow_id)
 
 
 @router.post("/workspaces/{workspace_id}/workflows/run")
@@ -676,6 +724,27 @@ def list_workflows(workspace_id: str, db: Session = Depends(get_db)) -> list[dic
             }
         )
     return out
+
+
+@router.get("/workspaces/{workspace_id}/workflows/{workflow_id}/status")
+def get_workflow_status(
+    workspace_id: str,
+    workflow_id: str,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    wf = (
+        db.query(Workflow)
+        .filter(Workflow.id == workflow_id, Workflow.workspace_id == workspace_id)
+        .first()
+    )
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    return {
+        "workflow_id": wf.id,
+        "status": wf.status,
+        "current_step": wf.current_step,
+        "error_message": wf.error_message,
+    }
 
 
 @router.get("/workflows/{workflow_id}/stream")
@@ -849,20 +918,15 @@ def extract_pending_endpoint(workspace_id: str, db: Session = Depends(get_db)) -
 
 
 @router.post("/workspaces/{workspace_id}/reindex")
-async def reindex_workspace_sources(workspace_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+def reindex_workspace_sources(
+    workspace_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     """Re-parse & re-chunk all uploaded file sources cleanly and run the 12-agent workflow."""
     ws = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not ws:
         raise HTTPException(status_code=404, detail="Workspace not found")
-    sources = db.query(Source).filter(Source.workspace_id == workspace_id, Source.file_path.isnot(None)).all()
-    count = 0
-    for src in sources:
-        db.query(EvidenceChunk).filter(EvidenceChunk.source_id == src.id).delete()
-        db.query(ExtractedMetric).filter(ExtractedMetric.source_id == src.id).delete()
-        src.status = "uploaded"
-        db.commit()
-        extract_and_index_source_now(db, ws, src)
-        count += 1
     wf = Workflow(
         workspace_id=workspace_id,
         objective="Re-index uploaded ESG sources and refresh all 12 agent outputs",
@@ -872,8 +936,8 @@ async def reindex_workspace_sources(workspace_id: str, db: Session = Depends(get
     db.add(wf)
     db.commit()
     db.refresh(wf)
-    await execute_workflow(db, wf.id, resume_from_checkpoint=False)
-    return {"reindexed_sources": count, "workflow_id": wf.id}
+    background_tasks.add_task(_reindex_workspace_bg, workspace_id, wf.id)
+    return {"workflow_id": wf.id, "status": wf.status}
 
 
 STANDARD_FRAMEWORK_QUESTIONS = [
@@ -893,7 +957,11 @@ STANDARD_FRAMEWORK_QUESTIONS = [
 
 
 @router.post("/workspaces/{workspace_id}/load-standard-questions")
-async def load_standard_questions(workspace_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+def load_standard_questions(
+    workspace_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     """Load empty standard BRSR/GRI/IFRS S2/ESRS framework prompts and map them from uploaded documents."""
     ws = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not ws:
@@ -927,7 +995,7 @@ async def load_standard_questions(workspace_id: str, db: Session = Depends(get_d
     db.add(wf)
     db.commit()
     db.refresh(wf)
-    await execute_workflow(db, wf.id, resume_from_checkpoint=False)
+    background_tasks.add_task(_run_workflow_bg, wf.id, False)
     return {"questions_added": added, "workflow_id": wf.id}
 
 
@@ -980,10 +1048,24 @@ def reset_workspace_data(workspace_id: str, db: Session = Depends(get_db)) -> di
 
 
 @router.post("/benchmark/sandbox")
-async def run_isolated_benchmark(question_count: int = 300, db: Session = Depends(get_db)) -> dict[str, Any]:
+def run_isolated_benchmark(
+    background_tasks: BackgroundTasks,
+    question_count: int = 300,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     """Run the ground-truth benchmark inside an isolated sandbox workspace so user workspaces stay clean."""
     sandbox = db.query(Workspace).filter(Workspace.company_name == "Benchmark Sandbox").first()
     if sandbox:
+        running_workflow = (
+            db.query(Workflow)
+            .filter(
+                Workflow.workspace_id == sandbox.id,
+                Workflow.status.in_(("queued", "running")),
+            )
+            .first()
+        )
+        if running_workflow:
+            raise HTTPException(status_code=409, detail="A sandbox benchmark is already running")
         db.delete(sandbox)
         db.commit()
     sandbox = Workspace(
@@ -995,4 +1077,50 @@ async def run_isolated_benchmark(question_count: int = 300, db: Session = Depend
     db.add(sandbox)
     db.commit()
     db.refresh(sandbox)
-    return await run_ground_truth_benchmark(db, workspace_id=sandbox.id, question_count=question_count)
+    wf = Workflow(
+        workspace_id=sandbox.id,
+        objective=f"Benchmark evaluation on {question_count} ESG questions and multi-format primary documents.",
+        status="queued",
+        checkpoint_state={"enable_web_research": False, "target_urls": []},
+    )
+    db.add(wf)
+    db.commit()
+    db.refresh(wf)
+    background_tasks.add_task(_run_sandbox_benchmark_bg, sandbox.id, wf.id, question_count)
+    return {"workspace_id": sandbox.id, "workflow_id": wf.id, "status": wf.status}
+
+
+async def _run_sandbox_benchmark_bg(workspace_id: str, workflow_id: str, question_count: int) -> None:
+    with SessionLocal() as db:
+        try:
+            await run_ground_truth_benchmark(
+                db,
+                workspace_id=workspace_id,
+                question_count=question_count,
+                workflow_id=workflow_id,
+            )
+        except Exception as exc:
+            db.rollback()
+            wf = db.query(Workflow).filter(Workflow.id == workflow_id).first()
+            if wf:
+                wf.status = "failed"
+                wf.error_message = f"Benchmark failed: {exc}"
+                db.commit()
+            logger.exception("Sandbox benchmark workflow %s failed", workflow_id)
+
+
+@router.get("/benchmark/sandbox/{workflow_id}")
+def get_sandbox_benchmark(workflow_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    wf = db.query(Workflow).filter(Workflow.id == workflow_id).first()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Benchmark workflow not found")
+    sandbox = db.query(Workspace).filter(Workspace.id == wf.workspace_id).first()
+    if not sandbox or sandbox.company_name != "Benchmark Sandbox":
+        raise HTTPException(status_code=404, detail="Benchmark workflow not found")
+    state = wf.checkpoint_state if isinstance(wf.checkpoint_state, dict) else {}
+    return {
+        "workflow_id": wf.id,
+        "status": wf.status,
+        "error_message": wf.error_message,
+        "result": state.get("benchmark_result"),
+    }

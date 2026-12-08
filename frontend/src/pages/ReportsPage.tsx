@@ -5,25 +5,27 @@ import { api } from "../api/client";
 export default function ReportsPage({ workspaceId }: { workspaceId: string }) {
   const [markdown, setMarkdown] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
-    try {
-      const r = await api.getReport(workspaceId);
-      setMarkdown(r.report_markdown);
-    } catch {
-      setMarkdown("");
-    }
+    const r = await api.getReport(workspaceId);
+    setMarkdown(r.report_markdown);
   };
 
   useEffect(() => {
-    void load();
+    setError(null);
+    void load().catch((err) => setError(String(err)));
   }, [workspaceId]);
 
   const handleGenerate = async () => {
     setBusy(true);
+    setError(null);
     try {
-      await api.reindexWorkspace(workspaceId);
+      const job = await api.reindexWorkspace(workspaceId);
+      await api.waitForWorkflow(workspaceId, job.workflow_id);
       await load();
+    } catch (err) {
+      setError(String(err));
     } finally {
       setBusy(false);
     }
@@ -73,6 +75,7 @@ export default function ReportsPage({ workspaceId }: { workspaceId: string }) {
             </a>
           </div>
         </div>
+        {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
         {markdown ? (
           <div className="space-y-1">{renderLines(markdown)}</div>
         ) : (
