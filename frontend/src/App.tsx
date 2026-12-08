@@ -8,6 +8,9 @@ import {
   Upload,
   RotateCcw,
   Plus,
+  ChevronDown,
+  Activity,
+  ShieldCheck,
 } from "lucide-react";
 import {
   AgentMetadata,
@@ -173,16 +176,19 @@ export default function App() {
   const openConflicts = conflicts.filter((c) => c.status !== "resolved").length;
 
   return (
-    <div className="min-h-screen w-full flex flex-col">
-      {/* Unified Chatbot Top Header — Zero Clunky Sidebars */}
-      <header className="h-14 border-b border-white/[0.08] bg-[#121C32]/85 backdrop-blur-xl px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
-        {/* Brand + Workspace */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#20D9C0] to-[#9275FF] text-[#0B1020] flex items-center justify-center font-extrabold text-xs cyan-glow shrink-0">
-            IE
+    <div className="app-shell h-screen w-full overflow-hidden">
+      <header className="app-header h-[72px] px-5 lg:px-7 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="brand-mark shrink-0">IE</div>
+          <div className="hidden sm:block min-w-0">
+            <div className="text-sm font-bold text-white tracking-tight">Impactree ESG</div>
+            <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500 font-semibold">Intelligence Platform</div>
           </div>
-          <span className="font-bold text-sm text-white hidden md:inline shrink-0">Impactree ESG</span>
-          {activeWs && (
+        </div>
+
+        {activeWs && (
+          <div className="workspace-switcher hidden md:flex items-center">
+            <div className="w-2 h-2 rounded-full bg-emerald-400 mr-2 shadow-[0_0_10px_rgba(52,211,153,.75)]" />
             <select
               value={activeWs.id}
               onChange={(e) => {
@@ -192,7 +198,7 @@ export default function App() {
                   void refreshWorkspaceData(found.id);
                 }
               }}
-              className="bg-[#172640] border border-white/10 rounded-xl px-2.5 py-1 text-xs text-slate-200 max-w-[160px] truncate"
+              aria-label="Current workspace"
             >
               {workspaces.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -200,70 +206,87 @@ export default function App() {
                 </option>
               ))}
             </select>
-          )}
-          <button
-            onClick={() => void handleCreateWorkspace()}
-            title="New Workspace"
-            className="p-1.5 rounded-lg bg-[#172640] border border-white/10 text-slate-300 hover:text-white"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none" />
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <div className="hidden lg:flex items-center gap-2 px-3 py-2 rounded-xl border border-white/[0.07] bg-white/[0.025] text-xs text-slate-400">
+            <Activity className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{workflows[0]?.status === "running" ? "Workflow active" : "All systems ready"}</span>
+          </div>
           <button
             onClick={() => void handleResetWorkspace()}
             title="Clear current workspace data"
-            className="p-1.5 rounded-lg bg-[#172640] border border-white/10 text-slate-300 hover:text-rose-300"
+            className="icon-button hidden sm:inline-flex"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-4 h-4" />
           </button>
           {workspaces.length > 1 && (
             <button
               onClick={() => void handleDeleteWorkspace()}
               title="Delete current workspace"
-              className="px-2 py-1 rounded-lg bg-[#172640] border border-white/10 text-xs text-slate-400 hover:text-rose-300"
+              className="icon-button hidden sm:inline-flex hover:!text-rose-300"
             >
               Del
             </button>
           )}
+          <label className={`upload-button ${uploadingFile ? "pointer-events-none opacity-70" : ""}`}>
+            <Upload className={`w-4 h-4 ${uploadingFile ? "animate-bounce" : ""}`} />
+            <span className="hidden sm:inline">{uploadingFile ? "Uploading..." : "Upload report"}</span>
+            <input type="file" accept=".pdf,.xlsx,.xlsm,.docx,.png,.jpg,.jpeg,.txt,.csv" className="hidden" disabled={Boolean(uploadingFile)} onChange={(e) => void handleTopUpload(e)} />
+          </label>
         </div>
-
-        {/* Center Segmented Pills Inside Chatbot Interface */}
-        <nav className="flex items-center gap-1 bg-[#0B1020]/70 p-1 rounded-xl border border-white/[0.08] overflow-x-auto">
-          {TOP_TABS.map((t) => {
-            const Icon = t.icon;
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-                  active
-                    ? "bg-[#20D9C0] text-[#0B1020] font-bold"
-                    : "text-slate-300 hover:text-white hover:bg-white/[0.05]"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{t.label}</span>
-                {t.id === "math" && openConflicts > 0 && (
-                  <span className={`px-1.5 rounded-full text-xs ${active ? "bg-[#0B1020]/20 text-[#0B1020]" : "bg-rose-500/20 text-rose-300"}`}>
-                    {openConflicts}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Right Quick Upload CTA */}
-        <label className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#20D9C0] text-[#0B1020] text-xs font-bold cyan-glow cursor-pointer hover:brightness-110 shrink-0 ${uploadingFile ? "opacity-80 pointer-events-none" : ""}`}>
-          <Upload className={`w-3.5 h-3.5 ${uploadingFile ? "animate-bounce" : ""}`} />
-          <span className="hidden sm:inline">{uploadingFile ? "Uploading..." : "Upload Report"}</span>
-          <input type="file" accept=".pdf,.xlsx,.xlsm,.docx,.png,.jpg,.jpeg,.txt,.csv" className="hidden" disabled={Boolean(uploadingFile)} onChange={(e) => void handleTopUpload(e)} />
-        </label>
       </header>
 
-      {/* Main Centered Container */}
-      <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
-        <div className="max-w-5xl mx-auto">
+      <div className="app-body flex min-h-0">
+        <aside className="app-sidebar hidden lg:flex flex-col">
+          <nav className="sidebar-nav flex-1">
+            {TOP_TABS.map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={`sidebar-item ${active ? "active" : ""}`}
+                >
+                  <Icon className="w-[17px] h-[17px]" />
+                  <span>{t.label}</span>
+                  {t.id === "math" && openConflicts > 0 && (
+                    <span className="sidebar-count">{openConflicts}</span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="p-3">
+            <button onClick={() => void handleCreateWorkspace()} className="new-workspace-button">
+              <Plus className="w-4 h-4" />
+              New workspace
+            </button>
+            <div className="mt-3 px-2 flex items-center gap-2 text-[11px] text-slate-500">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              Evidence audit trail active
+            </div>
+          </div>
+        </aside>
+
+        <main className="app-main flex-1 min-w-0 overflow-y-auto">
+          <nav className="mobile-nav lg:hidden">
+            {TOP_TABS.map((t) => {
+              const Icon = t.icon;
+              return (
+                <button key={t.id} onClick={() => setTab(t.id)} className={tab === t.id ? "active" : ""}>
+                  <Icon className="w-4 h-4" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="mx-auto w-full max-w-[1180px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
           {!activeWs ? (
             <div className="glass-card rounded-2xl p-6 text-xs text-slate-300">Connecting to Impactree ESG...</div>
           ) : (
@@ -413,6 +436,7 @@ export default function App() {
           )}
         </div>
       </main>
+      </div>
     </div>
   );
 }

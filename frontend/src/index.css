@@ -8,39 +8,253 @@
   }
 
   body {
-    background-color: #0B1020;
+    background: #08111f;
     background-image:
-      radial-gradient(ellipse 65% 45% at 88% -5%, rgba(146, 117, 255, 0.14), transparent 60%),
-      radial-gradient(ellipse 55% 45% at 15% 105%, rgba(32, 217, 192, 0.10), transparent 60%);
+      radial-gradient(ellipse 55% 42% at 92% 0%, rgba(57, 196, 173, 0.10), transparent 58%),
+      radial-gradient(ellipse 48% 42% at 12% 100%, rgba(75, 106, 173, 0.10), transparent 62%);
     min-height: 100vh;
-    color: #f1f5f9;
+    color: #e8eef7;
+    font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
   }
 
   ::-webkit-scrollbar-track {
-    background: rgba(11, 16, 32, 0.6);
+    background: transparent;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.25);
+    background: rgba(148, 163, 184, 0.20);
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(32, 217, 192, 0.45);
+    background: rgba(75, 203, 180, 0.38);
   }
 }
 
+.app-shell {
+  background:
+    linear-gradient(180deg, rgba(13, 28, 47, 0.16), transparent 190px),
+    #08111f;
+}
+
+.app-header {
+  position: relative;
+  z-index: 40;
+  background: rgba(9, 20, 35, 0.94);
+  border-bottom: 1px solid rgba(177, 197, 219, 0.08);
+  backdrop-filter: blur(18px);
+}
+
+.app-body {
+  height: calc(100vh - 72px);
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #57d8bf 0%, #22b99f 100%);
+  color: #08241f;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  box-shadow: 0 8px 24px rgba(34, 185, 159, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.workspace-switcher {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 38px;
+  min-width: 220px;
+  padding: 0 10px 0 13px;
+  border: 1px solid rgba(177, 197, 219, 0.10);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.workspace-switcher select {
+  min-width: 0;
+  flex: 1;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: #dce5ef;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.workspace-switcher select option {
+  background: #101d2d;
+}
+
+.icon-button {
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid rgba(177, 197, 219, 0.10);
+  background: rgba(255, 255, 255, 0.035);
+  color: #94a3b8;
+  transition: 160ms ease;
+}
+
+.icon-button:hover {
+  color: #fff;
+  border-color: rgba(177, 197, 219, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.upload-button {
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: #58ceb5;
+  color: #09231e;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(34, 185, 159, 0.14);
+  transition: 160ms ease;
+}
+
+.upload-button:hover {
+  background: #68dac2;
+  transform: translateY(-1px);
+}
+
+.app-sidebar {
+  width: 224px;
+  flex: 0 0 224px;
+  border-right: 1px solid rgba(177, 197, 219, 0.08);
+  background: rgba(9, 20, 35, 0.72);
+}
+
+.sidebar-nav {
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sidebar-item {
+  position: relative;
+  width: 100%;
+  height: 43px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: #8291a5;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: left;
+  transition: 160ms ease;
+}
+
+.sidebar-item:hover {
+  color: #dbe6ef;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.sidebar-item.active {
+  color: #64d2bd;
+  background: linear-gradient(90deg, rgba(72, 196, 174, 0.13), rgba(72, 196, 174, 0.035));
+  box-shadow: inset 2px 0 0 #58ceb5;
+}
+
+.sidebar-count {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(244, 114, 134, 0.13);
+  color: #fda4af;
+  font-size: 10px;
+}
+
+.new-workspace-button {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(177, 197, 219, 0.10);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #cbd6e3;
+  font-size: 12px;
+  font-weight: 700;
+  transition: 160ms ease;
+}
+
+.new-workspace-button:hover {
+  border-color: rgba(88, 206, 181, 0.25);
+  color: #67d7c1;
+  background: rgba(88, 206, 181, 0.05);
+}
+
+.app-main {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.012), transparent 260px),
+    #0a1524;
+}
+
+.mobile-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(62px, 1fr));
+  gap: 3px;
+  padding: 7px;
+  border-bottom: 1px solid rgba(177, 197, 219, 0.08);
+  background: rgba(9, 20, 35, 0.96);
+  backdrop-filter: blur(14px);
+  overflow-x: auto;
+}
+
+.mobile-nav button {
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 8px;
+  color: #8291a5;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mobile-nav button.active {
+  color: #63d1ba;
+  background: rgba(88, 206, 181, 0.10);
+}
+
 .glass-card {
-  background: linear-gradient(155deg, rgba(23, 38, 64, 0.92) 0%, rgba(18, 28, 50, 0.84) 100%);
+  background: linear-gradient(145deg, rgba(20, 38, 57, 0.94) 0%, rgba(14, 28, 44, 0.94) 100%);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 12px 32px -12px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(177, 197, 219, 0.09);
+  box-shadow: 0 14px 32px -18px rgba(2, 8, 23, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.035);
 }
 
 .cyan-glow {
