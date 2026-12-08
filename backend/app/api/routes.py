@@ -1,5 +1,6 @@
 import asyncio
 import csv
+import gc
 import io
 import json
 from datetime import datetime, timezone
@@ -190,6 +191,8 @@ async def upload_file(
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_path = dest_dir / filename
     dest_path.write_bytes(raw_bytes)
+    del raw_bytes
+    gc.collect()
 
     # Replace previous source with identical title in same workspace to avoid duplicate files
     existing_src = db.query(Source).filter(Source.workspace_id == workspace_id, Source.title == filename).first()

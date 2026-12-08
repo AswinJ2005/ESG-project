@@ -109,21 +109,37 @@ class GeminiClient:
         if not self._client:
             raise RuntimeError("GEMINI_API_KEY is not configured for multimodal OCR.")
 
-        response = self._client.models.generate_content(
-            model=self.model,
-            contents=[
-                types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
-                (
-                    "Extract all sustainability, energy, electricity, fuel, water, waste, and emissions "
-                    "metrics and table rows accurately as JSON: {\"text\": \"...\", \"metrics\": "
-                    "[{\"label\": \"...\", \"value\": 0.0, \"unit\": \"...\", \"year\": \"...\", \"facility\": \"...\"}]}"
-                ),
-            ],
-            config=types.GenerateContentConfig(
-                temperature=0.0,
-                response_mime_type="application/json",
-            ),
-        )
+        models_to_try = [self.model]
+        if self.model != "gemini-3.5-flash-lite":
+            models_to_try.append("gemini-3.5-flash-lite")
+
+        last_exc: Exception | None = None
+        response = None
+        used_model = self.model
+        for model_name in models_to_try:
+            try:
+                response = self._client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                        (
+                            "Extract all sustainability, energy, electricity, fuel, water, waste, and emissions "
+                            "metrics and table rows accurately as JSON: {\"text\": \"...\", \"metrics\": "
+                            "[{\"label\": \"...\", \"value\": 0.0, \"unit\": \"...\", \"year\": \"...\", \"facility\": \"...\"}]}"
+                        ),
+                    ],
+                    config=types.GenerateContentConfig(
+                        temperature=0.0,
+                        response_mime_type="application/json",
+                    ),
+                )
+                used_model = model_name
+                break
+            except Exception as exc:
+                last_exc = exc
+        if response is None:
+            raise last_exc or RuntimeError("Gemini vision OCR failed")
+
         latency_ms = int((time.perf_counter() - t0) * 1000)
         usage = getattr(response, "usage_metadata", None)
         tokens_in = int(getattr(usage, "prompt_token_count", 0) or 0)
@@ -140,7 +156,7 @@ class GeminiClient:
             tokens_out=tokens_out,
             latency_ms=latency_ms,
             cost_usd=_estimate_cost(tokens_in, tokens_out),
-            model=self.model,
+            model=used_model,
             live_ai=True,
         )
 
@@ -152,7 +168,7 @@ class GeminiClient:
             return [self._deterministic_sparse_hash_vec(t, dim) for t in texts]
 
         vectors: list[list[float]] = []
-        batch_size = 50
+        batch_size = 100
         for i in range(0, len(texts), batch_size):
             batch = texts[i : i + batch_size]
             try:

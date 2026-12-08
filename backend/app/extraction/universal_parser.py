@@ -1,6 +1,8 @@
 import csv
+import gc
 import hashlib
 import io
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -54,35 +56,64 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _sha256_file(file_path: Path) -> str:
+    h = hashlib.sha256()
+    with file_path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _run_ocr_on_image_bytes(img_bytes: bytes) -> tuple[str, float]:
+    # On memory-constrained hosts like Render Free (512 MB), use Gemini Vision when available
+    # to avoid loading ~250 MB local ONNX weights into container memory.
+    if os.getenv("RENDER") and gemini_client.is_configured():
+        try:
+            vis = gemini_client.extract_image_text_vision(img_bytes, mime_type="image/png")
+            parsed = vis.parsed_json if isinstance(vis.parsed_json, dict) else {}
+            txt = parsed.get("text", vis.text)
+            if txt and txt.strip():
+                return txt, 0.90
+        except Exception:
+            pass
+
     ocr_engine = _get_ocr_engine()
     if ocr_engine is not None:
-        result, _ = ocr_engine(img_bytes)
-        if result:
-            lines = [item[1] for item in result if len(item) >= 2]
-            confs = [float(item[2]) for item in result if len(item) >= 3]
-            avg_conf = sum(confs) / len(confs) if confs else 0.85
-            text = "\n".join(lines)
-            if len(text.strip()) >= 20 and avg_conf >= 0.65:
-                return text, avg_conf
+        try:
+            result, _ = ocr_engine(img_bytes)
+            if result:
+                lines = [item[1] for item in result if len(item) >= 2]
+                confs = [float(item[2]) for item in result if len(item) >= 3]
+                avg_conf = sum(confs) / len(confs) if confs else 0.85
+                text = "\n".join(lines)
+                if len(text.strip()) >= 20 and avg_conf >= 0.65:
+                    return text, avg_conf
+        except Exception:
+            pass
+
     if gemini_client.is_configured():
-        vis = gemini_client.extract_image_text_vision(img_bytes, mime_type="image/png")
-        parsed = vis.parsed_json if isinstance(vis.parsed_json, dict) else {}
-        return parsed.get("text", vis.text), 0.90
+        try:
+            vis = gemini_client.extract_image_text_vision(img_bytes, mime_type="image/png")
+            parsed = vis.parsed_json if isinstance(vis.parsed_json, dict) else {}
+            return parsed.get("text", vis.text), 0.90
+        except Exception:
+            pass
     return "", 0.0
 
 
 def parse_pdf(file_path: Path) -> UniversalParseResult:
-    """Parse digital & scanned PDFs (PyMuPDF + pdfplumber tables + RapidOCR/Gemini Vision fallback)."""
-    raw_bytes = file_path.read_bytes()
-    doc = fitz.open(stream=raw_bytes, filetype="pdf")
+    """Parse digital & scanned PDFs with low-RAM streaming for multi-hundred-page reports."""
+    doc = fitz.open(str(file_path))
+    total_pages = len(doc)
     chunks: list[ExtractedChunkData] = []
     metrics: list[NormalizedMetricRecord] = []
     scanned_pages = 0
     tables_count = 0
 
-    with pdfplumber.open(io.BytesIO(raw_bytes)) as plumber_pdf:
-        for idx in range(len(doc)):
+    use_plumber = total_pages <= 15
+    plumber_pdf = pdfplumber.open(str(file_path)) if use_plumber else None
+    try:
+        for idx in range(total_pages):
             page_num = idx + 1
             ref = f"{file_path.name}#p{page_num}"
             page = doc[idx]
@@ -90,26 +121,43 @@ def parse_pdf(file_path: Path) -> UniversalParseResult:
             conf = 0.96
             is_scanned = False
 
-            # Table extraction via pdfplumber
             table_texts: list[str] = []
-            if idx < len(plumber_pdf.pages):
-                tables = plumber_pdf.pages[idx].extract_tables() or []
+            if plumber_pdf is not None and idx < len(plumber_pdf.pages):
+                p_page = plumber_pdf.pages[idx]
+                tables = p_page.extract_tables() or []
                 for t_idx, tbl in enumerate(tables, start=1):
                     tables_count += 1
                     rows_str = [" | ".join(str(c or "").strip() for c in row) for row in tbl if row]
                     if rows_str:
                         table_texts.append(f"[Table {t_idx}]\n" + "\n".join(rows_str))
+                p_page.flush_cache()
+            else:
+                # Native C PyMuPDF table extraction keeps RAM tiny on large 100+ page reports
+                try:
+                    found = page.find_tables()
+                    for t_idx, tbl in enumerate(found.tables, start=1):
+                        tables_count += 1
+                        rows_data = tbl.extract() or []
+                        rows_str = [" | ".join(str(c or "").strip() for c in row) for row in rows_data if row]
+                        if rows_str:
+                            table_texts.append(f"[Table {t_idx}]\n" + "\n".join(rows_str))
+                except Exception:
+                    pass
 
             combined_text = text
             if table_texts:
                 combined_text = (combined_text + "\n\n" + "\n\n".join(table_texts)).strip()
 
-            # OCR fallback for scanned pages
-            if len(combined_text) < 40:
+            # OCR fallback for scanned pages; avoid heavy OCR on decorative divider pages in large digital PDFs
+            should_ocr = len(combined_text) < 40 and (
+                total_pages <= 15 or (bool(page.get_images()) and scanned_pages < 4)
+            )
+            if should_ocr:
                 is_scanned = True
                 scanned_pages += 1
-                pix = page.get_pixmap(dpi=200)
+                pix = page.get_pixmap(dpi=150)
                 ocr_text, ocr_conf = _run_ocr_on_image_bytes(pix.tobytes("png"))
+                pix = None
                 if ocr_text:
                     combined_text = ocr_text
                     conf = ocr_conf or 0.88
@@ -130,15 +178,24 @@ def parse_pdf(file_path: Path) -> UniversalParseResult:
                     )
                 )
 
-    source_kind = "pdf_scanned" if scanned_pages > 0 and scanned_pages == len(doc) else "pdf_digital"
+            if page_num % 20 == 0:
+                fitz.TOOLS.store_shrink(100)
+                gc.collect()
+    finally:
+        if plumber_pdf is not None:
+            plumber_pdf.close()
+        doc.close()
+        gc.collect()
+
+    source_kind = "pdf_scanned" if scanned_pages > 0 and scanned_pages == total_pages else "pdf_digital"
     return UniversalParseResult(
         title=file_path.name,
         source_kind=source_kind,
-        content_hash=_sha256_bytes(raw_bytes),
+        content_hash=_sha256_file(file_path),
         chunks=chunks,
         metrics=metrics,
         extraction_metadata={
-            "total_pages": len(doc),
+            "total_pages": total_pages,
             "scanned_ocr_pages": scanned_pages,
             "tables_extracted": tables_count,
         },
