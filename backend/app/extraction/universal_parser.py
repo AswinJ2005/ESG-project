@@ -110,7 +110,7 @@ def parse_pdf(file_path: Path) -> UniversalParseResult:
     scanned_pages = 0
     tables_count = 0
 
-    use_plumber = total_pages <= 15
+    use_plumber = total_pages <= 20
     plumber_pdf = pdfplumber.open(str(file_path)) if use_plumber else None
     try:
         for idx in range(total_pages):
@@ -131,18 +131,6 @@ def parse_pdf(file_path: Path) -> UniversalParseResult:
                     if rows_str:
                         table_texts.append(f"[Table {t_idx}]\n" + "\n".join(rows_str))
                 p_page.flush_cache()
-            else:
-                # Native C PyMuPDF table extraction keeps RAM tiny on large 100+ page reports
-                try:
-                    found = page.find_tables()
-                    for t_idx, tbl in enumerate(found.tables, start=1):
-                        tables_count += 1
-                        rows_data = tbl.extract() or []
-                        rows_str = [" | ".join(str(c or "").strip() for c in row) for row in rows_data if row]
-                        if rows_str:
-                            table_texts.append(f"[Table {t_idx}]\n" + "\n".join(rows_str))
-                except Exception:
-                    pass
 
             combined_text = text
             if table_texts:
