@@ -13,12 +13,22 @@ import pdfplumber
 from app.extraction.normalizer import NormalizedMetricRecord, extract_metrics_from_text_block
 from app.llm.gemini_client import gemini_client
 
-try:
-    from rapidocr_onnxruntime import RapidOCR
+_ocr_engine = None
+_ocr_attempted = False
 
-    _ocr_engine = RapidOCR()
-except Exception:
-    _ocr_engine = None
+
+def _get_ocr_engine():
+    """Lazy-load RapidOCR on first image/scanned page so server startup stays fast & low-RAM."""
+    global _ocr_engine, _ocr_attempted
+    if not _ocr_attempted:
+        _ocr_attempted = True
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+
+            _ocr_engine = RapidOCR()
+        except Exception:
+            _ocr_engine = None
+    return _ocr_engine
 
 
 @dataclass
@@ -45,8 +55,9 @@ def _sha256_bytes(data: bytes) -> str:
 
 
 def _run_ocr_on_image_bytes(img_bytes: bytes) -> tuple[str, float]:
-    if _ocr_engine is not None:
-        result, _ = _ocr_engine(img_bytes)
+    ocr_engine = _get_ocr_engine()
+    if ocr_engine is not None:
+        result, _ = ocr_engine(img_bytes)
         if result:
             lines = [item[1] for item in result if len(item) >= 2]
             confs = [float(item[2]) for item in result if len(item) >= 3]

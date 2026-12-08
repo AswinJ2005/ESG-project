@@ -1,4 +1,7 @@
+import logging
+import os
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Generator
 
 from sqlalchemy import create_engine, text
@@ -7,11 +10,23 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import settings
 from app.db.models import Base, EmissionFactor
 
+logger = logging.getLogger(__name__)
+
+
+def _sqlite_fallback_url() -> str:
+    db_path = Path(settings.UPLOAD_DIR) / "esg_platform.db"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    return f"sqlite:///{db_path.as_posix()}"
+
 
 def build_engine(database_url: str | None = None):
     url = (database_url or settings.DATABASE_URL).strip()
+    # In managed cloud environments like Render without a provisioned Postgres URL, avoid 127.0.0.1:5432 crash
+    if not url or (database_url is None and os.getenv("RENDER") and ("localhost" in url or "127.0.0.1" in url)):
+        logger.warning("No external DATABASE_URL configured on Render; using persistent SQLite storage.")
+        url = _sqlite_fallback_url()
     # Normalize standard Render/Heroku PostgreSQL URLs to psycopg v3 driver
-    if url.startswith("postgres://"):
+    elif url.startswith("postgres://"):
         url = "postgresql+psycopg://" + url[len("postgres://") :]
     elif url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://") :]
@@ -25,13 +40,24 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def init_db(target_engine=None) -> None:
     """Create extensions, tables, GIN full-text index (PostgreSQL), and seed emission factors."""
+    global engine
     eng = target_engine or engine
     is_pg = eng.dialect.name == "postgresql"
 
     if is_pg:
-        with eng.begin() as conn:
-            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
-            conn.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto;"))
+        try:
+            with eng.begin() as conn:
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto;"))
+        except Exception as exc:
+            if target_engine is None:
+                logger.warning("PostgreSQL unreachable or pgvector missing (%s); falling back to persistent SQLite.", exc)
+                eng = build_engine(_sqlite_fallback_url())
+                engine = eng
+                SessionLocal.configure(bind=eng)
+                is_pg = False
+            else:
+                raise
 
     Base.metadata.create_all(bind=eng)
 
