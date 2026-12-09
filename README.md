@@ -140,6 +140,8 @@ python -m evaluation.run_benchmark
 | **Validation Pass Rate** | **100.0%** | **100.0%** |
 | **End-to-End Runtime** | `3.76 s` | `4.53 s` |
 
+The in-app benchmark summary also displays an overall score calculated as the equal-weight average of the four evaluation metrics above.
+
 *(Measured using `backend/evaluation/run_benchmark.py` with deterministic extraction, hybrid RAG, and calculation guardrails; automated test suite: `11 passed` covering extraction, calculations, conflict escalation, compliance separation, RAG deduplication, checkpoint recovery, chat Q&A, and HTTP E2E.)*
 
 ---

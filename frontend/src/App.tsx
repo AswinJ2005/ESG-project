@@ -174,6 +174,14 @@ export default function App() {
   };
 
   const openConflicts = conflicts.filter((c) => c.status !== "resolved").length;
+  const benchmarkScore = sandboxBench
+    ? (
+        sandboxBench.extraction_accuracy_pct +
+        sandboxBench.auto_fill_accuracy_pct +
+        sandboxBench.evidence_coverage_pct +
+        sandboxBench.validation_pass_rate_pct
+      ) / 4
+    : null;
 
   return (
     <div className="app-shell h-screen w-full overflow-hidden">
@@ -415,13 +423,25 @@ export default function App() {
                   </div>
 
                   {sandboxBench && (
-                    <div className="p-4 rounded-xl bg-[#B8F36B]/10 border border-[#B8F36B]/30 text-xs text-[#B8F36B] flex flex-wrap gap-4">
-                      <span><strong>Isolated Sandbox Score:</strong></span>
-                      <span>Extraction: <strong>{sandboxBench.extraction_accuracy_pct}%</strong></span>
-                      <span>Auto-Fill: <strong>{sandboxBench.auto_fill_accuracy_pct}%</strong></span>
-                      <span>Evidence Coverage: <strong>{sandboxBench.evidence_coverage_pct}%</strong></span>
-                      <span>Validation Pass: <strong>{sandboxBench.validation_pass_rate_pct}%</strong></span>
-                    </div>
+                    <section
+                      role="status"
+                      aria-live="polite"
+                      aria-label="Benchmark results"
+                      className="p-4 rounded-xl bg-[#B8F36B]/10 border border-[#B8F36B]/30 text-xs text-[#B8F36B] space-y-3"
+                    >
+                      <div>
+                        <p className="uppercase tracking-wider text-[10px] font-semibold text-[#B8F36B]/75">
+                          Overall Benchmark Score (equal-weight average)
+                        </p>
+                        <p className="text-2xl font-bold tabular-nums">{benchmarkScore?.toFixed(2)}%</p>
+                      </div>
+                      <div className="flex flex-wrap gap-x-5 gap-y-2">
+                        <span>Extraction: <strong>{sandboxBench.extraction_accuracy_pct}%</strong></span>
+                        <span>Auto-Fill: <strong>{sandboxBench.auto_fill_accuracy_pct}%</strong></span>
+                        <span>Evidence Coverage: <strong>{sandboxBench.evidence_coverage_pct}%</strong></span>
+                        <span>Validation Pass: <strong>{sandboxBench.validation_pass_rate_pct}%</strong></span>
+                      </div>
+                    </section>
                   )}
                   {benchmarkError && <p role="alert" className="text-xs text-rose-300">{benchmarkError}</p>}
 
