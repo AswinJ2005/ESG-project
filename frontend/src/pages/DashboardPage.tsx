@@ -76,9 +76,9 @@ export default function DashboardPage({
   const openConflicts = conflicts.filter((c) => c.status !== "resolved").length;
 
   const pieData = [
-    { name: "Scope 1", value: Math.max(s1, 0.01), color: "#B8F36B" },
-    { name: "Scope 2 Market", value: Math.max(s2, 0.01), color: "#20D9C0" },
-    { name: "Scope 3", value: Math.max(s3, 0.01), color: "#9275FF" },
+    { name: "Scope 1", value: Math.max(s1, 0.01), color: "#171717" },
+    { name: "Scope 2 Market", value: Math.max(s2, 0.01), color: "#666666" },
+    { name: "Scope 3", value: Math.max(s3, 0.01), color: "#B3B3B3" },
   ];
 
   const barData = [
@@ -129,7 +129,7 @@ export default function DashboardPage({
                     <Cell key={idx} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={{ backgroundColor: "#121C32", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "12px", fontSize: "12px" }} />
+                <Tooltip contentStyle={{ backgroundColor: "#FFFFFF", color: "#171717", border: "1px solid #D8D8D8", borderRadius: "8px", fontSize: "12px" }} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -152,11 +152,11 @@ export default function DashboardPage({
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={barData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.07)" />
-                <XAxis dataKey="name" stroke="#94A3B8" fontSize={12} />
-                <YAxis stroke="#94A3B8" fontSize={12} />
-                <Tooltip contentStyle={{ backgroundColor: "#121C32", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "12px", fontSize: "12px" }} />
-                <Bar dataKey="tco2e" fill="#20D9C0" radius={[8, 8, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" />
+                <XAxis dataKey="name" stroke="#777777" fontSize={12} />
+                <YAxis stroke="#777777" fontSize={12} />
+                <Tooltip contentStyle={{ backgroundColor: "#FFFFFF", color: "#171717", border: "1px solid #D8D8D8", borderRadius: "8px", fontSize: "12px" }} />
+                <Bar dataKey="tco2e" fill="#555555" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

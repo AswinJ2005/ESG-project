@@ -43,6 +43,7 @@ Enterprise sustainability teams handle hundreds of digital/scanned PDFs, multi-s
 ## 3. Architecture & Database Schema
 
 - **Architecture & 12-Agent DAG Diagram**: [`docs/architecture.md`](docs/architecture.md)
+- **Benchmark Report & Metric Methodology**: [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md)
 - **PostgreSQL + pgvector DDL Schema**: [`docs/database_schema.sql`](docs/database_schema.sql)
 
 ### The 12 Registered Agents
@@ -138,11 +139,12 @@ python -m evaluation.run_benchmark
 | **Auto-Fill Accuracy** | **100.0%** | **100.0%** |
 | **Evidence Coverage** | **100.0%** | **100.0%** |
 | **Validation Pass Rate** | **100.0%** | **100.0%** |
-| **End-to-End Runtime** | `3.76 s` | `4.53 s` |
+| **Equal-Weight Overall Score** | **100.0%** | **100.0%** |
+| **End-to-End Runtime** | `6.23 s` | `5.84 s` |
 
 The in-app benchmark summary also displays an overall score calculated as the equal-weight average of the four evaluation metrics above.
 
-*(Measured using `backend/evaluation/run_benchmark.py` with deterministic extraction, hybrid RAG, and calculation guardrails; automated test suite: `11 passed` covering extraction, calculations, conflict escalation, compliance separation, RAG deduplication, checkpoint recovery, chat Q&A, and HTTP E2E.)*
+*(Measured using `backend/evaluation/run_benchmark.py` with deterministic extraction, hybrid RAG, and calculation guardrails; full methodology in [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md); automated test suite: `12 passed` covering extraction, calculations, conflict escalation, compliance separation, RAG deduplication, checkpoint recovery, background workflow execution, chat Q&A, and HTTP E2E.)*
 
 ---
 

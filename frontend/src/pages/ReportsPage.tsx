@@ -93,14 +93,14 @@ export default function ReportsPage({ workspaceId }: { workspaceId: string }) {
       </div>
 
       <div className="glass-card rounded-2xl p-5 space-y-3 h-fit">
-        <h3 className="font-semibold text-sm text-white">Midnight Aurora Design System</h3>
+        <h3 className="font-semibold text-sm text-white">Interface Contrast</h3>
         <div className="space-y-2 text-xs">
-          <div className="flex items-center justify-between"><span className="text-slate-300">Midnight Navy BG</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-[#0B1020] border border-white/20" />#0B1020</span></div>
-          <div className="flex items-center justify-between"><span className="text-slate-300">Deep Navy Sidebar</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-[#121C32] border border-white/20" />#121C32</span></div>
-          <div className="flex items-center justify-between"><span className="text-slate-300">Slate-Blue Cards</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-[#172640] border border-white/20" />#172640</span></div>
-          <div className="flex items-center justify-between"><span className="text-slate-300">Electric Cyan CTA</span><span className="flex items-center gap-2 font-mono text-[#20D9C0]"><span className="w-4 h-4 rounded bg-[#20D9C0]" />#20D9C0</span></div>
-          <div className="flex items-center justify-between"><span className="text-slate-300">Aurora Purple AI</span><span className="flex items-center gap-2 font-mono text-[#9275FF]"><span className="w-4 h-4 rounded bg-[#9275FF]" />#9275FF</span></div>
-          <div className="flex items-center justify-between"><span className="text-slate-300">Neon Lime ESG</span><span className="flex items-center gap-2 font-mono text-[#B8F36B]"><span className="w-4 h-4 rounded bg-[#B8F36B]" />#B8F36B</span></div>
+          <div className="flex items-center justify-between"><span className="text-slate-300">Primary text</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-[#171717] border border-white/20" />#171717</span></div>
+          <div className="flex items-center justify-between"><span className="text-slate-300">Secondary text</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-[#666666] border border-white/20" />#666666</span></div>
+          <div className="flex items-center justify-between"><span className="text-slate-300">Muted surface</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-[#F1F1F1] border border-white/20" />#F1F1F1</span></div>
+          <div className="flex items-center justify-between"><span className="text-slate-300">Canvas</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-[#F5F5F5] border border-white/20" />#F5F5F5</span></div>
+          <div className="flex items-center justify-between"><span className="text-slate-300">Card surface</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-white border border-white/20" />#FFFFFF</span></div>
+          <div className="flex items-center justify-between"><span className="text-slate-300">Divider</span><span className="flex items-center gap-2 font-mono"><span className="w-4 h-4 rounded bg-[#D8D8D8] border border-white/20" />#D8D8D8</span></div>
         </div>
       </div>
     </div>
